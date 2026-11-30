@@ -125,5 +125,138 @@
         </section>
       </main>
     </div>
+
+    <script>
+      const $ = id => document.getElementById(id);
+      let chart = null, lastRows = null, lastScenario = "";
+      const SCN = { average: "Average", best: "Best", worst: "Worst" };
+
+      function show(kind, text) {
+        $("msg").innerHTML = text ? `<div class="msg ${kind}"></div>` : "";
+        if (text) $("msg").firstChild.textContent = text;
+      }
+
+      async function api(path, opts) {
+        const res = await fetch(path, opts);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "an error occurred");
+        return data;
+      }
+
+      // Tabs
+      document.querySelectorAll(".tab[data-tab]").forEach(btn => btn.onclick = () => {
+        document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
+        ["bench", "search", "info"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+      });
+
+      // Upload CSV
+      $("file").onchange = async e => {
+        const f = e.target.files[0];
+        const fd = new FormData();
+        if (f) fd.append("file", f);
+        try {
+          const d = await api("/api/upload", { method: "POST", body: fd });
+          $("dsInfo").textContent = d.count ? `${d.count} data close price loaded.` : "Without CSV";
+          show("ok", d.count ? `${d.count} data close price loaded.` : "");
+        } catch (err) { show("err", err.message); e.target.value = ""; }
+      };
+
+      // Benchmark
+      $("run").onclick = async () => {
+        show("", "");
+        const sizes = $("sizes").value.split(",").map(s => s.trim()).filter(Boolean).map(Number);
+        if (!sizes.length || sizes.some(n => !Number.isInteger(n) || n < 1)) {
+          return show("err", "Format ukuran input tidak valid. Contoh: 1, 10, 100, 1000");
+        }
+        const algos = [...document.querySelectorAll(".algo:checked")].map(c => c.value);
+        if (!algos.length) return show("err", "Select at least one algorithm.");
+
+        $("run").disabled = true; $("run").textContent = "Running...";
+        try {
+          const d = await api("/api/benchmark", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sizes, algos, scenario: $("scenario").value, repeats: +$("repeats").value }),
+          });
+          lastRows = d.rows; lastScenario = d.scenario;
+          render(d.rows, d.scenario, algos);
+        } catch (err) { show("err", err.message); }
+        $("run").disabled = false; $("run").textContent = "Run Benchmark";
+      };
+
+      function render(rows, scenario, algos) {
+        $("empty").classList.add("hidden");
+        $("result").classList.remove("hidden");
+        $("tableTitle").textContent = `Tabel running time (skenario: ${SCN[scenario]})`;
+
+        const both = algos.includes("iterative") && algos.includes("recursive");
+        let h = "<tr><th>Input Size (n)</th>";
+        if (algos.includes("iterative")) h += "<th>Iteratif (ns)</th>";
+        if (algos.includes("recursive")) h += "<th>Rekursif (ns)</th>";
+        if (both) h += "<th>Rasio Rek/Iter</th>";
+        h += "</tr>";
+        for (const r of rows) {
+          h += `<tr><td>${r.n}</td>`;
+          if (algos.includes("iterative")) h += `<td>${r.iterative}</td>`;
+          if (algos.includes("recursive")) h += `<td>${r.recursive}</td>`;
+          if (both) h += `<td>${r.ratio ?? "-"}</td>`;
+          h += "</tr>";
+        }
+        $("table").innerHTML = h;
+        drawChart();
+      }
+
+      function drawChart() {
+        if (!lastRows) return;
+        const css = getComputedStyle(document.documentElement);
+        const sets = [];
+        if (lastRows[0].iterative != null) sets.push({ label: "Iteratif", color: css.getPropertyValue("--it").trim(), key: "iterative" });
+        if (lastRows[0].recursive != null) sets.push({ label: "Rekursif", color: css.getPropertyValue("--rec").trim(), key: "recursive" });
+        if (chart) chart.destroy();
+        chart = new Chart($("chart"), {
+          type: "line",
+          data: { datasets: sets.map(s => ({
+            label: s.label, borderColor: s.color, backgroundColor: s.color,
+            data: lastRows.map(r => ({ x: r.n, y: r[s.key] })), tension: 0.2, pointRadius: 4,
+          })) },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { type: $("logx").checked ? "logarithmic" : "linear", title: { display: true, text: "Input Size (n)" } },
+              y: { beginAtZero: true, title: { display: true, text: "Running Time (ns)" } },
+            },
+            plugins: { title: { display: true, text: "Running time Binary Search/Input Size" } },
+          },
+        });
+      }
+      $("logx").onchange = drawChart;
+
+      // Unduh CSV
+      $("csvBtn").onclick = () => {
+        const lines = ["n,iterative_ns,recursive_ns,ratio"];
+        for (const r of lastRows) lines.push([r.n, r.iterative ?? "", r.recursive ?? "", r.ratio ?? ""].join(","));
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+        a.download = "bench_res.csv"; a.click();
+      };
+
+      // Cari harga
+      $("searchBtn").onclick = async () => {
+        show("", "");
+        try {
+          const t = $("target").value;
+          const d = await api("/api/search", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ n: +$("nDemo").value, target: t === "" ? null : +t }),
+          });
+          $("searchOut").innerHTML = `
+            <p class="hint">Range data: ${d.min.toFixed(2)} – ${d.max.toFixed(2)} (sorted ascending). Target: ${d.target}</p>
+            <div class="row">
+              <div class="metric"><b>${d.iterative}</b><span>Iteratif (index)</span></div>
+              <div class="metric"><b>${d.recursive}</b><span>Rekursif (index)</span></div>
+            </div>
+            <div class="msg ${d.found ? "ok" : "err"}" style="margin-top:12px">${d.found ? "Ditemukan di index " + d.iterative : "Harga tidak ditemukan."}</div>`;
+        } catch (err) { show("err", err.message); }
+      };
+    </script>
   </body>
 </html>
