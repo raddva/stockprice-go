@@ -6,12 +6,10 @@ import (
 	"io"
 	"math"
 	"math/rand"
-	"sort"
 	"strconv"
 	"strings"
 )
 
-// LoadClosePrices reas csv, return close price
 func LoadClosePrices(r io.Reader) ([]float64, error) {
 	cr := csv.NewReader(r)
 	cr.FieldsPerRecord = -1
@@ -58,7 +56,6 @@ func LoadClosePrices(r io.Reader) ([]float64, error) {
 
 func round4(x float64) float64 { return math.Round(x*1e4) / 1e4 }
 
-// Binary search, return sorted (by close)
 func BuildSortedData(n int, base []float64, seed int64) []float64 {
 	rng := rand.New(rand.NewSource(seed))
 	data := make([]float64, n)
@@ -70,13 +67,14 @@ func BuildSortedData(n int, base []float64, seed int64) []float64 {
 		}
 	case len(base) > 0:
 		for i := range data {
-			data[i] = round4(base[rng.Intn(len(base))] + (rng.Float64() - 0.5))
+			v := base[rng.Intn(len(base))]
+			data[i] = round4(v * (1 + (rng.Float64()-0.5)*0.02))
 		}
 	default:
 		for i := range data {
 			data[i] = round4(1 + rng.Float64()*499)
 		}
 	}
-	sort.Float64s(data)
+	MergeSort(data)
 	return data
 }
