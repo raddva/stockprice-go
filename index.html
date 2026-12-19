@@ -1,262 +1,289 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-    <title>Binary Search - StockPrice</title>
-    <style>
-      :root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e4e7ec;
-              --accent:#2563eb; --it:#2563eb; --rec:#ea580c; }
-      @media (prefers-color-scheme: dark) {
-        :root { --bg:#0f1218; --card:#181c25; --text:#e8eaf0; --muted:#98a2b3; --line:#2a3040; --accent:#5b8def; --it:#6ea0ff; --rec:#ff9a5c; }
-      }
-      * { box-sizing:border-box; }
-      body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
-      header { padding:20px 24px 4px; }
-      h1 { margin:0; font-size:22px; }
-      header p { margin:4px 0 0; color:var(--muted); }
-      .layout { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px 24px 32px; align-items:start; }
-      @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
-      .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
-      label { display:block; font-weight:600; margin:14px 0 4px; font-size:13px; }
-      label:first-child { margin-top:0; }
-      input[type=text], input[type=number], select, input[type=file] {
-        width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
-        background:var(--bg); color:var(--text); font:inherit; }
-      .check { display:flex; gap:8px; align-items:center; font-weight:400; margin:4px 0; }
-      .hint { color:var(--muted); font-size:12px; margin-top:4px; }
-      button { font:inherit; cursor:pointer; border:0; border-radius:8px; padding:10px 14px; }
-      .primary { width:100%; margin-top:16px; background:var(--accent); color:#fff; font-weight:600; }
-      .primary:disabled { opacity:.6; cursor:wait; }
-      .tabs { display:flex; gap:4px; margin-bottom:12px; }
-      .tab { background:transparent; color:var(--muted); border:1px solid var(--line); }
-      .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-      table { width:100%; border-collapse:collapse; margin:8px 0 16px; }
-      th, td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
-      th:first-child, td:first-child { text-align:left; }
-      th { font-size:13px; color:var(--muted); }
-      .chart-wrap { position:relative; height:380px; }
-      .msg { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:14px; }
-      .msg.err { background:#fee4e2; color:#b42318; }
-      .msg.ok { background:#dcfae6; color:#067647; }
-      .hidden { display:none; }
-      .row { display:flex; gap:12px; flex-wrap:wrap; }
-      .metric { flex:1; min-width:140px; border:1px solid var(--line); border-radius:10px; padding:12px; }
-      .metric b { display:block; font-size:22px; }
-      .metric span { color:var(--muted); font-size:13px; }
-      .analysis table td:first-child { font-weight:600; }
-    </style>
-  </head>
-  <body>
-    <header>
-      <h1>Binary Search Iteratif vs Rekursif</h1>
-      <p>Analisis Perbandingan Efisiensi Binary Search Iteratif dan Rekursif pada Pencarian Data Harga Penutupan Saham Harian</p>
-    </header>
-    <div class="layout">
-      <aside class="card">
-        <label for="file">Dataset (.csv)</label>
-        <input type="file" id="file" accept=".csv">
-        <div class="hint" id="dsInfo"></div>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binary Search Saham</title>
+<script src="/chart.umd.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e4e7ec;
+          --accent:#2563eb; --it:#2563eb; --rec:#ea580c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1218; --card:#181c25; --text:#e8eaf0; --muted:#98a2b3; --line:#2a3040; --accent:#5b8def; --it:#6ea0ff; --rec:#ff9a5c; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+  header { padding:20px 24px 4px; }
+  h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:var(--muted); }
+  .layout { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px 24px 32px; align-items:start; }
+  @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  label { display:block; font-weight:600; margin:14px 0 4px; font-size:13px; }
+  label:first-child { margin-top:0; }
+  input[type=text], input[type=number], select, input[type=file] {
+    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+    background:var(--bg); color:var(--text); font:inherit; }
+  .check { display:flex; gap:8px; align-items:center; font-weight:400; margin:4px 0; }
+  .hint { color:var(--muted); font-size:12px; margin-top:4px; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:8px; padding:10px 14px; }
+  .primary { width:100%; margin-top:16px; background:var(--accent); color:#fff; font-weight:600; }
+  .primary:disabled { opacity:.6; cursor:wait; }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; flex-wrap:wrap; }
+  .tab { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  table { width:100%; border-collapse:collapse; margin:8px 0 16px; }
+  th, td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th:first-child, td:first-child { text-align:left; }
+  th { font-size:13px; color:var(--muted); }
+  .chart-wrap { position:relative; height:340px; }
+  .scn + .scn { margin-top:28px; padding-top:20px; border-top:1px solid var(--line); }
+  .scn h3 { margin:0; }
+  .scn .hint { margin:2px 0 8px; font-size:13px; }
+  .msg { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:14px; }
+  .msg.err { background:#fee4e2; color:#b42318; }
+  .msg.ok { background:#dcfae6; color:#067647; }
+  .msg.info { background:#e0eaff; color:#1d4ed8; }
+  .hidden { display:none; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .metric { flex:1; min-width:140px; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .metric b { display:block; font-size:22px; }
+  .metric span { color:var(--muted); font-size:13px; }
+  .analysis table td:first-child { font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Binary Search Iteratif vs Rekursif</h1>
+  <p>Pencarian cepat pada data harga penutupan (close price) saham yang sudah diurutkan. Backend: Go.</p>
+</header>
 
-        <label>Algoritma</label>
-        <label class="check"><input type="checkbox" class="algo" value="iterative" checked> Iteratif</label>
-        <label class="check"><input type="checkbox" class="algo" value="recursive" checked> Rekursif</label>
+<div class="layout">
+  <aside class="card">
+    <label for="file">Dataset CSV (Yahoo Finance / Kaggle)</label>
+    <input type="file" id="file" accept=".csv">
+    <div class="hint" id="dsInfo">Tanpa CSV, aplikasi memakai data sintetis.</div>
 
-        <label for="sizes">Input Size (separate by ',')</label>
-        <input type="text" id="sizes" value="1, 10, 20, 50, 100, 500, 1000, 2000, 5000, 10000">
+    <label>Algoritma</label>
+    <label class="check"><input type="checkbox" class="algo" value="iterative" checked> Iteratif</label>
+    <label class="check"><input type="checkbox" class="algo" value="recursive" checked> Rekursif</label>
 
-        <label for="scenario">Scenario</label>
-        <select id="scenario">
-          <option value="average">Average</option>
-          <option value="best">Best</option>
-          <option value="worst">Worst</option>
-        </select>
+    <label for="sizes">Ukuran input (pisahkan koma)</label>
+    <input type="text" id="sizes" value="1, 10, 20, 50, 100, 500, 1000, 2000, 5000, 10000">
 
-        <label for="repeats">Loop /size</label>
-        <input type="number" id="repeats" value="2000" min="1" max="200000" step="500">
-        <div class="hint">Larger more stable, more slower.</div>
+    <label for="scenario">Skenario</label>
+    <select id="scenario">
+      <option value="all">Semua (terbaik, rata-rata, terburuk)</option>
+      <option value="best">Terbaik saja</option>
+      <option value="average">Rata-rata saja</option>
+      <option value="worst">Terburuk saja</option>
+    </select>
 
-        <label class="check"><input type="checkbox" id="logx"> Logarithmic scale X-axis</label>
+    <label for="repeats">Pengulangan per ukuran</label>
+    <input type="number" id="repeats" value="2000" min="1" max="200000" step="500">
+    <div class="hint">Makin besar makin stabil, tapi makin lama.</div>
 
-        <button class="primary" id="run">Run Benchmark</button>
-      </aside>
+    <label class="check"><input type="checkbox" id="logx"> Skala logaritmik sumbu X</label>
 
-      <main>
-        <div class="tabs">
-          <button class="tab active" data-tab="bench">Benchmark</button>
-          <button class="tab" data-tab="search">Cari Harga</button>
-          <button class="tab" data-tab="info">Analisis Kompleksitas</button>
-        </div>
-        <div id="msg"></div>
+    <button class="primary" id="run">Jalankan Benchmark</button>
+  </aside>
 
-        <section class="card" id="tab-bench">
-          <div id="empty" class="hint">Atur parameter di sidebar dulu, baru <b>Run Benchmark</b>.</div>
-          <div id="result" class="hidden">
-            <h3 id="tableTitle" style="margin:0">Tabel running time</h3>
-            <table id="table"></table>
-            <h3 style="margin:0 0 8px">Grafik running time</h3>
-            <div class="chart-wrap"><canvas id="chart"></canvas></div>
-            <p><button class="tab" id="csvBtn">Download Result (CSV)</button></p>
-          </div>
-        </section>
-
-        <section class="card hidden" id="tab-search">
-          <h3 style="margin-top:0">Find Closing Price</h3>
-          <div class="row">
-            <div style="flex:1;min-width:160px"><label for="nDemo">Data Count</label>
-              <input type="number" id="nDemo" value="1000" min="1"></div>
-            <div style="flex:1;min-width:160px"><label for="target">Target Price (null = middle)</label>
-              <input type="number" id="target" step="any"></div>
-          </div>
-          <button class="primary" id="searchBtn" style="width:auto">Find</button>
-          <div id="searchOut" style="margin-top:16px"></div>
-        </section>
-
-        <section class="card analysis hidden" id="tab-info">
-          <table>
-            <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
-            <tr><td>Best Time</td><td>O(1)</td><td>O(1)</td></tr>
-            <tr><td>Average / Worst Time</td><td>O(log n)</td><td>O(log n)</td></tr>
-            <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(log n)</b> (call stack)</td></tr>
-          </table>
-          <p>Kedua algoritma <b>O(log n)</b>. Perbedaan: versi rekursif
-          punya overhead call function sehingga cenderung sedikit lebih lambat dan memakai memori stack.</p>
-        </section>
-      </main>
+  <main>
+    <div class="tabs">
+      <button class="tab active" data-tab="bench">Benchmark</button>
+      <button class="tab" data-tab="search">Cari Harga</button>
+      <button class="tab" data-tab="info">Analisis Kompleksitas</button>
     </div>
+    <div id="msg"></div>
 
-    <script>
-      const $ = id => document.getElementById(id);
-      let chart = null, lastRows = null, lastScenario = "";
-      const SCN = { average: "Average", best: "Best", worst: "Worst" };
+    <section class="card" id="tab-bench">
+      <div id="empty" class="hint">Atur parameter di sidebar lalu klik <b>Jalankan Benchmark</b>.</div>
+      <div id="result" class="hidden">
+        <div id="note"></div>
+        <div id="sections"></div>
+        <p><button class="tab" id="csvBtn">Unduh hasil (CSV)</button></p>
+      </div>
+    </section>
 
-      function show(kind, text) {
-        $("msg").innerHTML = text ? `<div class="msg ${kind}"></div>` : "";
-        if (text) $("msg").firstChild.textContent = text;
-      }
+    <section class="card hidden" id="tab-search">
+      <h3 style="margin-top:0">Cari harga penutupan tertentu</h3>
+      <div class="row">
+        <div style="flex:1;min-width:160px"><label for="nDemo">Jumlah data</label>
+          <input type="number" id="nDemo" value="1000" min="1"></div>
+        <div style="flex:1;min-width:160px"><label for="target">Harga yang dicari (kosong = nilai tengah)</label>
+          <input type="number" id="target" step="any"></div>
+      </div>
+      <button class="primary" id="searchBtn" style="width:auto">Cari</button>
+      <div id="searchOut" style="margin-top:16px"></div>
+    </section>
 
-      async function api(path, opts) {
-        const res = await fetch(path, opts);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "an error occurred");
-        return data;
-      }
+    <section class="card analysis hidden" id="tab-info">
+      <table>
+        <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
+        <tr><td>Waktu terbaik</td><td>O(1)</td><td>O(1)</td></tr>
+        <tr><td>Waktu rata-rata / terburuk</td><td>O(log n)</td><td>O(log n)</td></tr>
+        <tr><td>Langkah terburuk</td><td>⌊log₂ n⌋ + 1</td><td>⌊log₂ n⌋ + 1</td></tr>
+        <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(log n)</b> (call stack)</td></tr>
+      </table>
+      <p>Kedua algoritma berkelas <b>O(log n)</b>. Perbedaan praktis ada pada konstanta: versi rekursif
+      punya overhead pemanggilan fungsi sehingga cenderung sedikit lebih lambat dan memakai memori stack.</p>
+    </section>
+  </main>
+</div>
 
-      // Tabs
-      document.querySelectorAll(".tab[data-tab]").forEach(btn => btn.onclick = () => {
-        document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
-        ["bench", "search", "info"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
-      });
+<script>
+const $ = id => document.getElementById(id);
+let lastData = null, lastAlgos = [], charts = [];
 
-      // Upload CSV
-      $("file").onchange = async e => {
-        const f = e.target.files[0];
-        const fd = new FormData();
-        if (f) fd.append("file", f);
-        try {
-          const d = await api("/api/upload", { method: "POST", body: fd });
-          $("dsInfo").textContent = d.count ? `${d.count} data close price loaded.` : "Without CSV";
-          show("ok", d.count ? `${d.count} data close price loaded.` : "");
-        } catch (err) { show("err", err.message); e.target.value = ""; }
-      };
+const SCN = { best: "Terbaik", average: "Rata-rata", worst: "Terburuk" };
+const SCN_DESC = {
+  best: "Target tepat di elemen tengah, ditemukan pada langkah ke-1 → O(1).",
+  average: "Target dipilih acak dari data yang ada → O(log n).",
+  worst: "Target tidak ada di data, langkah maksimum ⌊log₂ n⌋ + 1 → O(log n).",
+};
 
-      // Benchmark
-      $("run").onclick = async () => {
-        show("", "");
-        const sizes = $("sizes").value.split(",").map(s => s.trim()).filter(Boolean).map(Number);
-        if (!sizes.length || sizes.some(n => !Number.isInteger(n) || n < 1)) {
-          return show("err", "Format ukuran input tidak valid. Contoh: 1, 10, 100, 1000");
-        }
-        const algos = [...document.querySelectorAll(".algo:checked")].map(c => c.value);
-        if (!algos.length) return show("err", "Select at least one algorithm.");
+function show(kind, text) {
+  $("msg").innerHTML = text ? `<div class="msg ${kind}"></div>` : "";
+  if (text) $("msg").firstChild.textContent = text;
+}
 
-        $("run").disabled = true; $("run").textContent = "Running...";
-        try {
-          const d = await api("/api/benchmark", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sizes, algos, scenario: $("scenario").value, repeats: +$("repeats").value }),
-          });
-          lastRows = d.rows; lastScenario = d.scenario;
-          render(d.rows, d.scenario, algos);
-        } catch (err) { show("err", err.message); }
-        $("run").disabled = false; $("run").textContent = "Run Benchmark";
-      };
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "terjadi kesalahan");
+  return data;
+}
 
-      function render(rows, scenario, algos) {
-        $("empty").classList.add("hidden");
-        $("result").classList.remove("hidden");
-        $("tableTitle").textContent = `Tabel running time (skenario: ${SCN[scenario]})`;
+document.querySelectorAll(".tab[data-tab]").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
+  ["bench", "search", "info"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+});
 
-        const both = algos.includes("iterative") && algos.includes("recursive");
-        let h = "<tr><th>Input Size (n)</th>";
-        if (algos.includes("iterative")) h += "<th>Iteratif (ns)</th>";
-        if (algos.includes("recursive")) h += "<th>Rekursif (ns)</th>";
-        if (both) h += "<th>Rasio Rek/Iter</th>";
-        h += "</tr>";
-        for (const r of rows) {
-          h += `<tr><td>${r.n}</td>`;
-          if (algos.includes("iterative")) h += `<td>${r.iterative}</td>`;
-          if (algos.includes("recursive")) h += `<td>${r.recursive}</td>`;
-          if (both) h += `<td>${r.ratio ?? "-"}</td>`;
-          h += "</tr>";
-        }
-        $("table").innerHTML = h;
-        drawChart();
-      }
+$("file").onchange = async e => {
+  const f = e.target.files[0];
+  const fd = new FormData();
+  if (f) fd.append("file", f);
+  try {
+    const d = await api("/api/upload", { method: "POST", body: fd });
+    $("dsInfo").textContent = d.count ? `${d.count} data close price dimuat.` : "Tanpa CSV, aplikasi memakai data sintetis.";
+    show("ok", d.count ? `${d.count} data close price dimuat.` : "");
+  } catch (err) { show("err", err.message); e.target.value = ""; }
+};
 
-      function drawChart() {
-        if (!lastRows) return;
-        const css = getComputedStyle(document.documentElement);
-        const sets = [];
-        if (lastRows[0].iterative != null) sets.push({ label: "Iteratif", color: css.getPropertyValue("--it").trim(), key: "iterative" });
-        if (lastRows[0].recursive != null) sets.push({ label: "Rekursif", color: css.getPropertyValue("--rec").trim(), key: "recursive" });
-        if (chart) chart.destroy();
-        chart = new Chart($("chart"), {
-          type: "line",
-          data: { datasets: sets.map(s => ({
-            label: s.label, borderColor: s.color, backgroundColor: s.color,
-            data: lastRows.map(r => ({ x: r.n, y: r[s.key] })), tension: 0.2, pointRadius: 4,
-          })) },
-          options: {
-            responsive: true, maintainAspectRatio: false,
-            scales: {
-              x: { type: $("logx").checked ? "logarithmic" : "linear", title: { display: true, text: "Input Size (n)" } },
-              y: { beginAtZero: true, title: { display: true, text: "Running Time (ns)" } },
-            },
-            plugins: { title: { display: true, text: "Running time Binary Search/Input Size" } },
-          },
-        });
-      }
-      $("logx").onchange = drawChart;
+$("run").onclick = async () => {
+  show("", "");
+  const sizes = $("sizes").value.split(",").map(s => s.trim()).filter(Boolean).map(Number);
+  if (!sizes.length || sizes.some(n => !Number.isInteger(n) || n < 1)) {
+    return show("err", "Format ukuran input tidak valid. Contoh: 1, 10, 100, 1000");
+  }
+  const algos = [...document.querySelectorAll(".algo:checked")].map(c => c.value);
+  if (!algos.length) return show("err", "Pilih minimal satu algoritma.");
 
-      // Unduh CSV
-      $("csvBtn").onclick = () => {
-        const lines = ["n,iterative_ns,recursive_ns,ratio"];
-        for (const r of lastRows) lines.push([r.n, r.iterative ?? "", r.recursive ?? "", r.ratio ?? ""].join(","));
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-        a.download = "bench_res.csv"; a.click();
-      };
+  $("run").disabled = true; $("run").textContent = "Menjalankan...";
+  try {
+    const d = await api("/api/benchmark", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sizes, algos, scenario: $("scenario").value, repeats: +$("repeats").value }),
+    });
+    render(d, algos);
+  } catch (err) { show("err", err.message); }
+  $("run").disabled = false; $("run").textContent = "Jalankan Benchmark";
+};
 
-      // Cari harga
-      $("searchBtn").onclick = async () => {
-        show("", "");
-        try {
-          const t = $("target").value;
-          const d = await api("/api/search", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ n: +$("nDemo").value, target: t === "" ? null : +t }),
-          });
-          $("searchOut").innerHTML = `
-            <p class="hint">Range data: ${d.min.toFixed(2)} – ${d.max.toFixed(2)} (sorted ascending). Target: ${d.target}</p>
-            <div class="row">
-              <div class="metric"><b>${d.iterative}</b><span>Iteratif (index)</span></div>
-              <div class="metric"><b>${d.recursive}</b><span>Rekursif (index)</span></div>
-            </div>
-            <div class="msg ${d.found ? "ok" : "err"}" style="margin-top:12px">${d.found ? "Ditemukan di index " + d.iterative : "Harga tidak ditemukan."}</div>`;
-        } catch (err) { show("err", err.message); }
-      };
-    </script>
-  </body>
+function tableHTML(rows, algos) {
+  const it = algos.includes("iterative"), rec = algos.includes("recursive");
+  let h = "<tr><th>Input Size (n)</th>";
+  if (it) h += "<th>Iteratif (ns)</th>";
+  if (rec) h += "<th>Rekursif (ns)</th>";
+  if (it && rec) h += "<th>Rasio Rek/Iter</th>";
+  h += "<th>Langkah (rata-rata)</th></tr>";
+  for (const r of rows) {
+    h += `<tr><td>${r.n}</td>`;
+    if (it) h += `<td>${r.iterative}</td>`;
+    if (rec) h += `<td>${r.recursive}</td>`;
+    if (it && rec) h += `<td>${r.ratio ?? "-"}</td>`;
+    h += `<td>${r.steps}</td></tr>`;
+  }
+  return h;
+}
+
+function makeChart(canvas, rows, scenario) {
+  const css = getComputedStyle(document.documentElement);
+  const sets = [];
+  if (rows[0].iterative != null) sets.push({ label: "Iteratif", color: css.getPropertyValue("--it").trim(), key: "iterative" });
+  if (rows[0].recursive != null) sets.push({ label: "Rekursif", color: css.getPropertyValue("--rec").trim(), key: "recursive" });
+  return new Chart(canvas, {
+    type: "line",
+    data: { datasets: sets.map(s => ({
+      label: s.label, borderColor: s.color, backgroundColor: s.color,
+      data: rows.map(r => ({ x: r.n, y: r[s.key] })), tension: 0.2, pointRadius: 4,
+    })) },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { type: $("logx").checked ? "logarithmic" : "linear", title: { display: true, text: "Ukuran input (n)" } },
+        y: { beginAtZero: true, title: { display: true, text: "Waktu per pencarian (ns)" } },
+      },
+      plugins: { title: { display: true, text: `Running time, skenario ${SCN[scenario]}` } },
+    },
+  });
+}
+
+function render(d, algos) {
+  lastData = d; lastAlgos = algos;
+  $("empty").classList.add("hidden");
+  $("result").classList.remove("hidden");
+
+  $("note").innerHTML = d.extended
+    ? `<div class="msg info">Ukuran input terbesar melebihi jumlah data CSV (${d.source} baris), jadi data diperbanyak dengan mengambil ulang harga asli dan variasi kecil ±1%.</div>`
+    : "";
+
+  charts.forEach(c => c.destroy()); charts = [];
+  const box = $("sections"); box.innerHTML = "";
+  for (const res of d.results) {
+    const sec = document.createElement("div");
+    sec.className = "scn";
+    sec.innerHTML = `<h3>Skenario ${SCN[res.scenario]}</h3>
+      <p class="hint">${SCN_DESC[res.scenario]}</p>
+      <table>${tableHTML(res.rows, algos)}</table>
+      <div class="chart-wrap"><canvas></canvas></div>`;
+    box.appendChild(sec);
+    if (typeof Chart === "undefined") {
+      sec.querySelector(".chart-wrap").innerHTML = '<div class="msg err">Grafik tidak bisa dimuat (Chart.js tidak tersedia). Tabel tetap valid.</div>';
+    } else {
+      charts.push(makeChart(sec.querySelector("canvas"), res.rows, res.scenario));
+    }
+  }
+}
+$("logx").onchange = () => { if (lastData) render(lastData, lastAlgos); };
+
+$("csvBtn").onclick = () => {
+  const lines = ["scenario,n,iterative_ns,recursive_ns,ratio,steps"];
+  for (const res of lastData.results)
+    for (const r of res.rows)
+      lines.push([res.scenario, r.n, r.iterative ?? "", r.recursive ?? "", r.ratio ?? "", r.steps].join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  a.download = "hasil_benchmark.csv"; a.click();
+};
+
+$("searchBtn").onclick = async () => {
+  show("", "");
+  try {
+    const t = $("target").value;
+    const d = await api("/api/search", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ n: +$("nDemo").value, target: t === "" ? null : +t }),
+    });
+    $("searchOut").innerHTML = `
+      <p class="hint">Rentang data: ${d.min.toFixed(2)} – ${d.max.toFixed(2)} (terurut ascending). Target: ${d.target}</p>
+      <div class="row">
+        <div class="metric"><b>${d.iterative}</b><span>Iteratif (indeks)</span></div>
+        <div class="metric"><b>${d.recursive}</b><span>Rekursif (indeks)</span></div>
+      </div>
+      <div class="msg ${d.found ? "ok" : "err"}" style="margin-top:12px">${d.found ? "Ditemukan di indeks " + d.iterative : "Harga tidak ditemukan."}</div>`;
+  } catch (err) { show("err", err.message); }
+};
+</script>
+</body>
 </html>
