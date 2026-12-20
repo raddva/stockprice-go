@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"sort"
 	"sync"
 )
 
 //go:embed index.html
 var indexHTML []byte
+
+//go:embed chart.umd.js
+var chartJS []byte
 
 const (
 	maxSize    = 5_000_000
@@ -22,8 +24,8 @@ const (
 
 var (
 	dataMu  sync.RWMutex
-	dataset []float64  // harga 'close' dari CSV
-	benchMu sync.Mutex // only 1 benchmark
+	dataset []float64
+	benchMu sync.Mutex
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -51,7 +53,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Write(indexHTML)
 }
 
-// POST /api/upload  (multipart, field "file"; without "file" = clear)
+// POST /api/upload
 func handleUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeErr(w, 400, "form tidak valid")
@@ -80,8 +82,18 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 type benchReq struct {
 	Sizes    []int    `json:"sizes"`
 	Algos    []string `json:"algos"`
-	Scenario string   `json:"scenario"`
+	Scenario string   `json:"scenario"` // best | average | worst | all (kosong = all)
 	Repeats  int      `json:"repeats"`
+}
+
+func scenariosFor(s string) ([]string, bool) {
+	switch s {
+	case "", "all":
+		return allScenarios, true
+	case "best", "average", "worst":
+		return []string{s}, true
+	}
+	return nil, false
 }
 
 // POST /api/benchmark
@@ -115,19 +127,25 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, fmt.Sprintf("pengulangan harus 1-%d", maxRepeats))
 		return
 	}
-	sort.Ints(req.Sizes)
+	scenarios, ok := scenariosFor(req.Scenario)
+	if !ok {
+		writeErr(w, 400, "skenario tidak dikenal: "+req.Scenario)
+		return
+	}
+	sizes := UniqueSortedInts(req.Sizes)
 
+	base := currentBase()
 	benchMu.Lock()
-	rows, err := RunBenchmark(req.Sizes, req.Algos, req.Scenario, currentBase(), req.Repeats, 42)
+	results, err := RunBenchmark(sizes, req.Algos, scenarios, base, req.Repeats, 42)
 	benchMu.Unlock()
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
 	writeJSON(w, 200, map[string]any{
-		"rows":     rows,
-		"scenario": req.Scenario,
-		"source":   len(currentBase()),
+		"results":  results,
+		"source":   len(base),
+		"extended": len(base) > 0 && sizes[len(sizes)-1] > len(base),
 	})
 }
 
@@ -163,7 +181,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 func post(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			writeErr(w, http.StatusMethodNotAllowed, "use POST")
+			writeErr(w, http.StatusMethodNotAllowed, "gunakan POST")
 			return
 		}
 		h(w, r)
@@ -171,15 +189,19 @@ func post(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func main() {
-	addr := flag.String("addr", "localhost:8080", "address server")
+	addr := flag.String("addr", "localhost:8080", "alamat server")
 	flag.Parse()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
+	mux.HandleFunc("/chart.umd.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Write(chartJS)
+	})
 	mux.HandleFunc("/api/upload", post(handleUpload))
 	mux.HandleFunc("/api/benchmark", post(handleBenchmark))
 	mux.HandleFunc("/api/search", post(handleSearch))
 
-	log.Printf("Go to http://%s", *addr)
+	log.Printf("Buka http://%s di browser", *addr)
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
