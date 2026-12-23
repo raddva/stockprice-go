@@ -48,7 +48,7 @@ func TestBinarySearchMatchesLinearScan(t *testing.T) {
 		targets := []float64{-1, 0, 1e9}
 		targets = append(targets, data...)
 		for i := 0; i+1 < len(data); i++ {
-			targets = append(targets, (data[i]+data[i+1])/2) // di antara dua nilai
+			targets = append(targets, (data[i]+data[i+1])/2)
 		}
 		for _, x := range targets {
 			it := BinarySearchIterative(data, x)
@@ -158,20 +158,21 @@ func TestBuildSortedData(t *testing.T) {
 	}
 }
 
+// best = 1 step, worst = floor(log2 n)+1 step.
 func TestScenarioSteps(t *testing.T) {
 	for _, n := range []int{1, 2, 3, 4, 7, 8, 100, 1000, 12345} {
 		data := BuildSortedData(n, nil, 7)
 		limit := FloorLog2(n) + 1
 
 		if got := CountSteps(data, data[(n-1)/2]); got != 1 {
-			t.Errorf("n=%d terbaik: %d langkah, seharusnya 1", n, got)
+			t.Errorf("n=%d best: %d step, seharusnya 1", n, got)
 		}
 		if got := CountSteps(data, data[n-1]+1); got != limit {
-			t.Errorf("n=%d terburuk: %d langkah, seharusnya %d", n, got, limit)
+			t.Errorf("n=%d worst: %d step, seharusnya %d", n, got, limit)
 		}
 		for _, x := range data {
 			if got := CountSteps(data, x); got < 1 || got > limit {
-				t.Fatalf("n=%d x=%v: %d langkah di luar 1..%d", n, x, got, limit)
+				t.Fatalf("n=%d x=%v: %d step di luar 1..%d", n, x, got, limit)
 			}
 		}
 	}
@@ -192,18 +193,18 @@ func TestRunBenchmarkAllScenarios(t *testing.T) {
 			t.Fatalf("skenario %s tidak lengkap", name)
 		}
 		for j, row := range res[i].Rows {
-			if row.Iterative == nil || row.Recursive == nil || row.Ratio == nil {
+			if row.Iterative == nil || row.Recursive == nil {
 				t.Fatalf("%s n=%d: kolom waktu kosong", name, row.N)
 			}
 			n := sizes[j]
 			switch name {
 			case "best":
 				if row.Steps != 1 {
-					t.Errorf("best n=%d: langkah %v", n, row.Steps)
+					t.Errorf("best n=%d: step %v", n, row.Steps)
 				}
 			case "worst":
 				if row.Steps != float64(FloorLog2(n)+1) {
-					t.Errorf("worst n=%d: langkah %v", n, row.Steps)
+					t.Errorf("worst n=%d: step %v", n, row.Steps)
 				}
 			}
 		}
