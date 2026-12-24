@@ -46,20 +46,36 @@ func pickTargets(data []float64, scenario string, rng *rand.Rand) []float64 {
 	}
 }
 
+const (
+	minWindow = 2 * time.Millisecond
+	maxReps   = 1 << 26
+)
+
+func runOnce(fn searchFunc, data, targets []float64, reps int) time.Duration {
+	s := 0
+	start := time.Now()
+	for r := 0; r < reps; r++ {
+		for _, x := range targets {
+			s += fn(data, x)
+		}
+	}
+	elapsed := time.Since(start)
+	sink = s
+	return elapsed
+}
+
 func timeAlgo(fn searchFunc, data, targets []float64, repeats int) float64 {
 	const trials = 5
+
+	reps := repeats
+	for reps < maxReps && runOnce(fn, data, targets, reps) < minWindow {
+		reps *= 4
+	}
+
 	best := math.MaxFloat64
 	for t := 0; t < trials; t++ {
-		s := 0
-		start := time.Now()
-		for r := 0; r < repeats; r++ {
-			for _, x := range targets {
-				s += fn(data, x)
-			}
-		}
-		elapsed := time.Since(start)
-		sink = s
-		per := float64(elapsed.Nanoseconds()) / float64(repeats*len(targets))
+		elapsed := runOnce(fn, data, targets, reps)
+		per := float64(elapsed.Nanoseconds()) / float64(reps*len(targets))
 		if per < best {
 			best = per
 		}
