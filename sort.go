@@ -5,6 +5,10 @@ type number interface {
 }
 
 func MergeSort[T number](a []T) {
+	MergeSortFunc(a, func(x, y T) bool { return x < y })
+}
+
+func MergeSortFunc[T any](a []T, less func(x, y T) bool) {
 	n := len(a)
 	if n < 2 {
 		return
@@ -19,7 +23,7 @@ func MergeSort[T number](a []T) {
 
 			i, j, k := lo, mid, lo
 			for i < mid && j < hi {
-				if src[j] < src[i] {
+				if less(src[j], src[i]) {
 					dst[k] = src[j]
 					j++
 				} else {
