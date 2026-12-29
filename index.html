@@ -92,6 +92,7 @@
     <div class="tabs">
       <button class="tab active" data-tab="bench">Benchmark</button>
       <button class="tab" data-tab="search">Cari Harga</button>
+      <button class="tab" data-tab="lookup">Cari di Data CSV</button>
       <button class="tab" data-tab="info">Analisis Kompleksitas</button>
     </div>
     <div id="msg"></div>
@@ -117,7 +118,23 @@
       <div id="searchOut" style="margin-top:16px"></div>
     </section>
 
+    <section class="card hidden" id="tab-lookup">
+      <h3 style="margin-top:0">Cari di data CSV asli (tanggal atau harga penutupan)</h3>
+      <p class="hint">Memakai <b>seluruh baris</b> CSV yang diunggah (tanpa sampling). Data diurutkan dulu dengan merge sort
+      buatan sendiri, lalu dicari dengan Binary Search iteratif dan rekursif.</p>
+      <div class="row">
+        <div style="flex:1;min-width:180px"><label for="lkBy">Cari berdasarkan</label>
+          <select id="lkBy"><option value="date">Tanggal (data urut menurut tanggal)</option>
+          <option value="price">Harga penutupan (data urut menurut harga)</option></select></div>
+        <div style="flex:1;min-width:180px"><label for="lkVal" id="lkLabel">Tanggal (YYYY-MM-DD)</label>
+          <input type="text" id="lkVal" placeholder="2019-05-14"></div>
+      </div>
+      <button class="primary" id="lkBtn" style="width:auto">Cari</button>
+      <div id="lkOut" style="margin-top:16px"></div>
+    </section>
+
     <section class="card analysis hidden" id="tab-info">
+      <h3 style="margin-top:0">Binary Search</h3>
       <table>
         <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
         <tr><td>Waktu terbaik</td><td>O(1)</td><td>O(1)</td></tr>
@@ -125,6 +142,20 @@
         <tr><td>Langkah terburuk</td><td>⌊log₂ n⌋ + 1</td><td>⌊log₂ n⌋ + 1</td></tr>
         <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(log n)</b> (call stack)</td></tr>
       </table>
+      <h3>Faktorial dan kombinasi (analisis T(n) dengan sigma dan rekurensi)</h3>
+      <table>
+        <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
+        <tr><td>Faktorial m!</td><td>T(m) = Σ c = <b>m·c</b></td><td>T(m) = T(m−1) + c = <b>m·c</b></td></tr>
+        <tr><td>Kombinasi C(n,r) = n!/(r!(n−r)!)</td><td colspan="2" style="text-align:center">T(n,r) = cn + cr + c(n−r) = <b>2cn</b> (tidak bergantung r)</td></tr>
+        <tr><td>Terbaik = terburuk = rata-rata</td><td colspan="2" style="text-align:center">Θ(m): langkah hanya bergantung pada ukuran input, bukan isinya</td></tr>
+        <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(m)</b> (m frame)</td></tr>
+      </table>
+      <div class="row">
+        <div style="flex:1;min-width:120px"><label for="kN">n (0–20)</label><input type="number" id="kN" value="5" min="0" max="20"></div>
+        <div style="flex:1;min-width:120px"><label for="kR">r (0 ≤ r ≤ n)</label><input type="number" id="kR" value="2" min="0" max="20"></div>
+      </div>
+      <button class="primary" id="kBtn" style="width:auto">Hitung dan hitung operasinya</button>
+      <div id="kOut" style="margin-top:12px"></div>
       <p>Kedua algoritma berkelas <b>O(log n)</b>. Perbedaan praktis ada pada konstanta: versi rekursif
       punya overhead pemanggilan fungsi sehingga cenderung sedikit lebih lambat dan memakai memori stack.</p>
     </section>
@@ -135,6 +166,7 @@
 const $ = id => document.getElementById(id);
 let lastData = null, lastAlgos = [], charts = [];
 
+const SRC = { asli: "asli (sampel CSV)", diperluas: "diperluas ±1%", sintetis: "sintetis" };
 const SCN = { best: "Terbaik", average: "Rata-rata", worst: "Terburuk" };
 const SCN_DESC = {
   best: "Target tepat di elemen tengah, ditemukan pada langkah ke-1 → O(1).",
@@ -156,7 +188,7 @@ async function api(path, opts) {
 
 document.querySelectorAll(".tab[data-tab]").forEach(btn => btn.onclick = () => {
   document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
-  ["bench", "search", "info"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+  ["bench", "search", "lookup", "info"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
 });
 
 $("file").onchange = async e => {
@@ -165,8 +197,9 @@ $("file").onchange = async e => {
   if (f) fd.append("file", f);
   try {
     const d = await api("/api/upload", { method: "POST", body: fd });
-    $("dsInfo").textContent = d.count ? `${d.count} data close price dimuat.` : "Tanpa CSV, aplikasi memakai data sintetis.";
-    show("ok", d.count ? `${d.count} data close price dimuat.` : "");
+    const info = `${d.count} data close price dimuat, ${d.dated} di antaranya punya tanggal valid.`;
+    $("dsInfo").textContent = d.count ? info : "Tanpa CSV, aplikasi memakai data sintetis.";
+    show("ok", d.count ? info : "");
   } catch (err) { show("err", err.message); e.target.value = ""; }
 };
 
@@ -196,13 +229,13 @@ function tableHTML(rows, algos) {
   if (it) h += "<th>Iteratif (ns)</th>";
   if (rec) h += "<th>Rekursif (ns)</th>";
   if (it && rec) h += "<th>Rasio Rek/Iter</th>";
-  h += "<th>Langkah (rata-rata)</th></tr>";
+  h += "<th>Langkah (rata-rata)</th><th>Sumber data</th></tr>";
   for (const r of rows) {
     h += `<tr><td>${r.n}</td>`;
     if (it) h += `<td>${r.iterative}</td>`;
     if (rec) h += `<td>${r.recursive}</td>`;
     if (it && rec) h += `<td>${r.ratio ?? "-"}</td>`;
-    h += `<td>${r.steps}</td></tr>`;
+    h += `<td>${r.steps}</td><td>${SRC[r.source] || r.source}</td></tr>`;
   }
   return h;
 }
@@ -234,9 +267,16 @@ function render(d, algos) {
   $("empty").classList.add("hidden");
   $("result").classList.remove("hidden");
 
-  $("note").innerHTML = d.extended
-    ? `<div class="msg info">Ukuran input terbesar melebihi jumlah data CSV (${d.source} baris), jadi data diperbanyak dengan mengambil ulang harga asli dan variasi kecil ±1%.</div>`
-    : "";
+  const kinds = new Set(d.results.flatMap(r => r.rows.map(x => x.source)));
+  let note = "";
+  if (kinds.has("diperluas"))
+    note += `<div class="msg info"><b>Perhatian, sebagian data tidak asli.</b> CSV hanya punya ${d.source} baris. Baris tabel dengan
+      sumber <b>diperluas</b> memakai data yang diambil ulang dari harga asli dengan variasi acak ±1% agar n bisa lebih besar.
+      Itu sah untuk mengukur waktu algoritma (yang dihitung adalah jumlah langkah terhadap n), tetapi harga-harganya bukan harga pasar sebenarnya.
+      Baris <b>asli</b> memakai sampel acak dari harga close CSV.</div>`;
+  if (kinds.has("sintetis"))
+    note += `<div class="msg info">Tidak ada CSV: seluruh data <b>sintetis</b> (harga acak). Unggah CSV agar memakai harga saham asli.</div>`;
+  $("note").innerHTML = note;
 
   charts.forEach(c => c.destroy()); charts = [];
   const box = $("sections"); box.innerHTML = "";
@@ -258,10 +298,10 @@ function render(d, algos) {
 $("logx").onchange = () => { if (lastData) render(lastData, lastAlgos); };
 
 $("csvBtn").onclick = () => {
-  const lines = ["scenario,n,iterative_ns,recursive_ns,ratio,steps"];
+  const lines = ["scenario,n,iterative_ns,recursive_ns,ratio,steps,source"];
   for (const res of lastData.results)
     for (const r of res.rows)
-      lines.push([res.scenario, r.n, r.iterative ?? "", r.recursive ?? "", r.ratio ?? "", r.steps].join(","));
+      lines.push([res.scenario, r.n, r.iterative ?? "", r.recursive ?? "", r.ratio ?? "", r.steps, r.source].join(","));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
   a.download = "hasil_benchmark.csv"; a.click();
@@ -282,6 +322,52 @@ $("searchBtn").onclick = async () => {
         <div class="metric"><b>${d.recursive}</b><span>Rekursif (indeks)</span></div>
       </div>
       <div class="msg ${d.found ? "ok" : "err"}" style="margin-top:12px">${d.found ? "Ditemukan di indeks " + d.iterative : "Harga tidak ditemukan."}</div>`;
+  } catch (err) { show("err", err.message); }
+};
+
+$("lkBy").onchange = () => {
+  const byDate = $("lkBy").value === "date";
+  $("lkLabel").textContent = byDate ? "Tanggal (YYYY-MM-DD)" : "Harga penutupan";
+  $("lkVal").placeholder = byDate ? "2019-05-14" : "1.05";
+  $("lkVal").value = "";
+};
+$("lkBtn").onclick = async () => {
+  show("", "");
+  const by = $("lkBy").value, v = $("lkVal").value.trim();
+  if (!v) return show("err", "Isi nilai yang dicari.");
+  try {
+    const body = by === "date" ? { by, date: v } : { by, price: +v };
+    const d = await api("/api/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    let detail = "";
+    if (d.found && d.by === "date")
+      detail = `<div class="msg ok">Ditemukan: <b>${d.record.date}</b>, harga penutupan <b>${d.record.close}</b> (indeks ${d.iterative}).</div>`;
+    else if (d.found)
+      detail = `<div class="msg ok">Harga ${d.query} ditemukan pada <b>${d.matches}</b> hari${d.dates.length ? ", antara lain: " + d.dates.join(", ") : ""}${d.matches > d.dates.length && d.dates.length ? ", …" : ""}.</div>`;
+    else
+      detail = `<div class="msg err">${d.by === "date" ? "Tanggal" : "Harga"} ${d.query} tidak ditemukan di data.</div>`;
+    const range = d.by === "date" ? `${d.first} sampai ${d.last}` : `${d.min} sampai ${d.max}`;
+    $("lkOut").innerHTML = `
+      <p class="hint">${d.n} baris, diurutkan menaik menurut ${d.by === "date" ? "tanggal" : "harga penutupan"} (${range}).</p>
+      <div class="row">
+        <div class="metric"><b>${d.iterative}</b><span>Iteratif (indeks)</span></div>
+        <div class="metric"><b>${d.recursive}</b><span>Rekursif (indeks)</span></div>
+        <div class="metric"><b>${d.steps}</b><span>Langkah (maks. ⌊log₂ ${d.n}⌋ + 1 = ${Math.floor(Math.log2(d.n)) + 1})</span></div>
+      </div>
+      <div style="margin-top:12px">${detail}</div>`;
+  } catch (err) { show("err", err.message); }
+};
+
+$("kBtn").onclick = async () => {
+  show("", "");
+  try {
+    const d = await api("/api/kombinatorik", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ n: +$("kN").value, r: +$("kR").value }) });
+    $("kOut").innerHTML = `<table>
+      <tr><th></th><th>Nilai</th><th>Operasi iteratif</th><th>Operasi rekursif</th></tr>
+      <tr><td>${d.n}!</td><td>${d.fact.value}</td><td>${d.fact.iterOps}</td><td>${d.fact.recOps}</td></tr>
+      <tr><td>C(${d.n}, ${d.r}) = ${d.n}!/(${d.r}!·${d.nr}!)</td><td>${d.comb.value}</td><td>${d.comb.iterOps}</td><td>${d.comb.recOps}</td></tr>
+      </table><p class="hint">Rumus: n + r + (n−r) = ${d.n} + ${d.r} + ${d.nr} = ${d.comb.twoN} = 2n.
+      Nilai kombinasi dan jumlah operasi adalah dua hal berbeda.${d.r === 0 || d.r === d.n ? " Pada r = 0 atau r = n, rekursif menghitung 0! sebagai 1 pemanggilan (kasus dasar), jadi 2n + 1." : ""}</p>`;
   } catch (err) { show("err", err.message); }
 };
 </script>

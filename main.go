@@ -10,10 +10,7 @@ import (
 	"sync"
 )
 
-//go:embed index.html
 var indexHTML []byte
-
-//go:embed chart.umd.js
 var chartJS []byte
 
 const (
@@ -25,6 +22,9 @@ const (
 var (
 	dataMu  sync.RWMutex
 	dataset []float64
+	byDate  []Record
+	byClose []Record
+	closes  []float64
 	benchMu sync.Mutex
 )
 
@@ -62,21 +62,149 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		dataMu.Lock()
-		dataset = nil
+		dataset, byDate, byClose, closes = nil, nil, nil, nil
 		dataMu.Unlock()
-		writeJSON(w, 200, map[string]any{"count": 0})
+		writeJSON(w, 200, map[string]any{"count": 0, "dated": 0})
 		return
 	}
 	defer file.Close()
-	prices, err := LoadClosePrices(file)
+	recs, err := LoadRecords(file)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	prices := make([]float64, len(recs))
+	dated := make([]Record, 0, len(recs))
+	for i, x := range recs {
+		prices[i] = x.Close
+		if x.Key > 0 {
+			dated = append(dated, x)
+		}
+	}
+	MergeSortFunc(dated, func(a, b Record) bool { return a.Key < b.Key })
+	closeOrder := make([]Record, len(recs))
+	copy(closeOrder, recs)
+	MergeSortFunc(closeOrder, func(a, b Record) bool { return a.Close < b.Close })
+	closeVals := make([]float64, len(closeOrder))
+	for i, x := range closeOrder {
+		closeVals[i] = x.Close
+	}
+
 	dataMu.Lock()
-	dataset = prices
+	dataset, byDate, byClose, closes = prices, dated, closeOrder, closeVals
 	dataMu.Unlock()
-	writeJSON(w, 200, map[string]any{"count": len(prices)})
+	writeJSON(w, 200, map[string]any{"count": len(prices), "dated": len(dated)})
+}
+
+type lookupReq struct {
+	By    string   `json:"by"`
+	Date  string   `json:"date"`
+	Price *float64 `json:"price"`
+}
+
+// POST /api/lookup : binary search pada data CSV asli (seluruh baris),
+// berdasarkan tanggal atau harga penutupan.
+func handleLookup(w http.ResponseWriter, r *http.Request) {
+	var req lookupReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, "JSON tidak valid")
+		return
+	}
+	dataMu.RLock()
+	bd, bc, cv := byDate, byClose, closes
+	dataMu.RUnlock()
+	if len(bc) == 0 {
+		writeErr(w, 400, "unggah CSV dulu: pencarian ini memakai data asli")
+		return
+	}
+
+	switch req.By {
+	case "date":
+		if len(bd) == 0 {
+			writeErr(w, 400, "CSV tidak punya kolom Date yang bisa dibaca")
+			return
+		}
+		key, ok := parseDateKey(req.Date)
+		if !ok {
+			writeErr(w, 400, "format tanggal tidak valid, contoh: 2019-05-14")
+			return
+		}
+		it := BinarySearchDateIterative(bd, key)
+		rec := BinarySearchDateRecursive(bd, key)
+		out := map[string]any{
+			"by": "date", "n": len(bd), "query": FormatDateKey(key),
+			"first": bd[0].Date, "last": bd[len(bd)-1].Date,
+			"iterative": it, "recursive": rec, "found": it != -1,
+			"steps": CountStepsDate(bd, key),
+		}
+		if it != -1 {
+			out["record"] = bd[it]
+		}
+		writeJSON(w, 200, out)
+
+	case "price":
+		if req.Price == nil {
+			writeErr(w, 400, "isi harga yang dicari")
+			return
+		}
+		x := *req.Price
+		it := BinarySearchIterative(cv, x)
+		rec := BinarySearchRecursive(cv, x)
+		out := map[string]any{
+			"by": "price", "n": len(cv), "query": x,
+			"min": cv[0], "max": cv[len(cv)-1],
+			"iterative": it, "recursive": rec, "found": it != -1,
+			"steps": CountSteps(cv, x),
+		}
+		if it != -1 {
+			lo, hi := it, it
+			for lo > 0 && cv[lo-1] == x {
+				lo--
+			}
+			for hi < len(cv)-1 && cv[hi+1] == x {
+				hi++
+			}
+			dates := []string{}
+			for i := lo; i <= hi && len(dates) < 10; i++ {
+				if bc[i].Date != "" {
+					dates = append(dates, bc[i].Date)
+				}
+			}
+			out["matches"] = hi - lo + 1
+			out["dates"] = dates
+		}
+		writeJSON(w, 200, out)
+
+	default:
+		writeErr(w, 400, "pilih pencarian berdasarkan date atau price")
+	}
+}
+
+type kombReq struct {
+	N int `json:"n"`
+	R int `json:"r"`
+}
+
+// POST /api/kombinatorik : faktorial dan kombinasi iteratif vs rekursif
+func handleKomb(w http.ResponseWriter, r *http.Request) {
+	var req kombReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, "JSON tidak valid")
+		return
+	}
+	if req.N < 0 || req.N > MaxFact || req.R < 0 || req.R > req.N {
+		writeErr(w, 400, fmt.Sprintf("syarat: 0 <= r <= n <= %d (21! sudah overflow uint64)", MaxFact))
+		return
+	}
+	fi, fiOps := FactIter(req.N)
+	fr, frOps := FactRec(req.N)
+	ci, ciOps, _ := CombIter(req.N, req.R)
+	cr, crOps, _ := CombRec(req.N, req.R)
+	writeJSON(w, 200, map[string]any{
+		"n": req.N, "r": req.R, "nr": req.N - req.R,
+		"fact": map[string]any{"value": fi, "iterOps": fiOps, "recOps": frOps, "same": fi == fr},
+		"comb": map[string]any{"value": ci, "iterOps": ciOps, "recOps": crOps, "same": ci == cr, "twoN": 2 * req.N},
+	})
 }
 
 type benchReq struct {
@@ -201,7 +329,9 @@ func main() {
 	mux.HandleFunc("/api/upload", post(handleUpload))
 	mux.HandleFunc("/api/benchmark", post(handleBenchmark))
 	mux.HandleFunc("/api/search", post(handleSearch))
+	mux.HandleFunc("/api/lookup", post(handleLookup))
+	mux.HandleFunc("/api/kombinatorik", post(handleKomb))
 
-	log.Printf("Buka http://%s di browser", *addr)
+	log.Printf("Buka http://%s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
