@@ -23,6 +23,7 @@ type Row struct {
 	Recursive *float64 `json:"recursive,omitempty"`
 	Ratio     *float64 `json:"ratio,omitempty"`
 	Steps     float64  `json:"steps"`
+	Source    string   `json:"source"`
 }
 
 type ScenarioResult struct {
@@ -83,6 +84,17 @@ func timeAlgo(fn searchFunc, data, targets []float64, repeats int) float64 {
 	return best
 }
 
+func dataSource(n int, base []float64) string {
+	switch {
+	case len(base) == 0:
+		return "sintetis"
+	case len(base) >= n:
+		return "asli"
+	default:
+		return "diperluas"
+	}
+}
+
 func round2(x float64) float64 { return math.Round(x*100) / 100 }
 
 func ptr(x float64) *float64 { return &x }
@@ -122,6 +134,7 @@ func RunBenchmark(sizes []int, selected, scenarios []string,
 
 	for _, n := range sizes {
 		data := BuildSortedData(n, base, seed)
+		source := dataSource(n, base)
 
 		for i, scn := range scenarios {
 			targets := pickTargets(data, scn, rng)
@@ -129,7 +142,7 @@ func RunBenchmark(sizes []int, selected, scenarios []string,
 				return nil, err
 			}
 
-			row := Row{N: n, Steps: round2(avgSteps(data, targets))}
+			row := Row{N: n, Steps: round2(avgSteps(data, targets)), Source: source}
 			if want["iterative"] {
 				row.Iterative = ptr(round2(timeAlgo(BinarySearchIterative, data, targets, repeats)))
 			}
