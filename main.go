@@ -1,17 +1,18 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"sync"
 )
 
-var indexHTML []byte
-var chartJS []byte
+//go:embed web/*
+var webFS embed.FS
 
 const (
 	maxSize    = 5_000_000
@@ -31,7 +32,7 @@ var (
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
@@ -44,16 +45,24 @@ func currentBase() []float64 {
 	return dataset
 }
 
-func handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
+func decodeJSON[T any](w http.ResponseWriter, r *http.Request, dst *T) bool {
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		writeErr(w, 400, "JSON tidak valid")
+		return false
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(indexHTML)
+	return true
 }
 
-// POST /api/upload
+func post(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "gunakan POST")
+			return
+		}
+		h(w, r)
+	}
+}
+
 func handleUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeErr(w, 400, "form tidak valid")
@@ -68,11 +77,13 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
+
 	recs, err := LoadRecords(file)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
+
 	prices := make([]float64, len(recs))
 	dated := make([]Record, 0, len(recs))
 	for i, x := range recs {
@@ -82,9 +93,11 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	MergeSortFunc(dated, func(a, b Record) bool { return a.Key < b.Key })
+
 	closeOrder := make([]Record, len(recs))
 	copy(closeOrder, recs)
 	MergeSortFunc(closeOrder, func(a, b Record) bool { return a.Close < b.Close })
+
 	closeVals := make([]float64, len(closeOrder))
 	for i, x := range closeOrder {
 		closeVals[i] = x.Close
@@ -93,23 +106,20 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	dataMu.Lock()
 	dataset, byDate, byClose, closes = prices, dated, closeOrder, closeVals
 	dataMu.Unlock()
+
 	writeJSON(w, 200, map[string]any{"count": len(prices), "dated": len(dated)})
 }
 
-type lookupReq struct {
-	By    string   `json:"by"`
-	Date  string   `json:"date"`
-	Price *float64 `json:"price"`
-}
-
-// POST /api/lookup : binary search pada data CSV asli (seluruh baris),
-// berdasarkan tanggal atau harga penutupan.
 func handleLookup(w http.ResponseWriter, r *http.Request) {
-	var req lookupReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "JSON tidak valid")
+	var req struct {
+		By    string   `json:"by"`
+		Date  string   `json:"date"`
+		Price *float64 `json:"price"`
+	}
+	if !decodeJSON(w, r, &req) {
 		return
 	}
+
 	dataMu.RLock()
 	bd, bc, cv := byDate, byClose, closes
 	dataMu.RUnlock()
@@ -130,12 +140,11 @@ func handleLookup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		it := BinarySearchDateIterative(bd, key)
-		rec := BinarySearchDateRecursive(bd, key)
 		out := map[string]any{
 			"by": "date", "n": len(bd), "query": FormatDateKey(key),
 			"first": bd[0].Date, "last": bd[len(bd)-1].Date,
-			"iterative": it, "recursive": rec, "found": it != -1,
-			"steps": CountStepsDate(bd, key),
+			"iterative": it, "recursive": BinarySearchDateRecursive(bd, key),
+			"found": it != -1, "steps": CountStepsDate(bd, key),
 		}
 		if it != -1 {
 			out["record"] = bd[it]
@@ -149,12 +158,11 @@ func handleLookup(w http.ResponseWriter, r *http.Request) {
 		}
 		x := *req.Price
 		it := BinarySearchIterative(cv, x)
-		rec := BinarySearchRecursive(cv, x)
 		out := map[string]any{
 			"by": "price", "n": len(cv), "query": x,
 			"min": cv[0], "max": cv[len(cv)-1],
-			"iterative": it, "recursive": rec, "found": it != -1,
-			"steps": CountSteps(cv, x),
+			"iterative": it, "recursive": BinarySearchRecursive(cv, x),
+			"found": it != -1, "steps": CountSteps(cv, x),
 		}
 		if it != -1 {
 			lo, hi := it, it
@@ -164,7 +172,7 @@ func handleLookup(w http.ResponseWriter, r *http.Request) {
 			for hi < len(cv)-1 && cv[hi+1] == x {
 				hi++
 			}
-			dates := []string{}
+			dates := make([]string, 0, min(10, hi-lo+1))
 			for i := lo; i <= hi && len(dates) < 10; i++ {
 				if bc[i].Date != "" {
 					dates = append(dates, bc[i].Date)
@@ -180,16 +188,12 @@ func handleLookup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type kombReq struct {
-	N int `json:"n"`
-	R int `json:"r"`
-}
-
-// POST /api/kombinatorik : faktorial dan kombinasi iteratif vs rekursif
 func handleKomb(w http.ResponseWriter, r *http.Request) {
-	var req kombReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "JSON tidak valid")
+	var req struct {
+		N int `json:"n"`
+		R int `json:"r"`
+	}
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if req.N < 0 || req.N > MaxFact || req.R < 0 || req.R > req.N {
@@ -197,21 +201,14 @@ func handleKomb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fi, fiOps := FactIter(req.N)
-	fr, frOps := FactRec(req.N)
+	_, frOps := FactRec(req.N)
 	ci, ciOps, _ := CombIter(req.N, req.R)
-	cr, crOps, _ := CombRec(req.N, req.R)
+	_, crOps, _ := CombRec(req.N, req.R)
 	writeJSON(w, 200, map[string]any{
 		"n": req.N, "r": req.R, "nr": req.N - req.R,
-		"fact": map[string]any{"value": fi, "iterOps": fiOps, "recOps": frOps, "same": fi == fr},
-		"comb": map[string]any{"value": ci, "iterOps": ciOps, "recOps": crOps, "same": ci == cr, "twoN": 2 * req.N},
+		"fact": map[string]any{"value": fi, "iterOps": fiOps, "recOps": frOps},
+		"comb": map[string]any{"value": ci, "iterOps": ciOps, "recOps": crOps, "twoN": 2 * req.N},
 	})
-}
-
-type benchReq struct {
-	Sizes    []int    `json:"sizes"`
-	Algos    []string `json:"algos"`
-	Scenario string   `json:"scenario"` // best | average | worst | all (kosong = all)
-	Repeats  int      `json:"repeats"`
 }
 
 func scenariosFor(s string) ([]string, bool) {
@@ -220,15 +217,19 @@ func scenariosFor(s string) ([]string, bool) {
 		return allScenarios, true
 	case "best", "average", "worst":
 		return []string{s}, true
+	default:
+		return nil, false
 	}
-	return nil, false
 }
 
-// POST /api/benchmark
 func handleBenchmark(w http.ResponseWriter, r *http.Request) {
-	var req benchReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "JSON tidak valid")
+	var req struct {
+		Sizes    []int    `json:"sizes"`
+		Algos    []string `json:"algos"`
+		Scenario string   `json:"scenario"`
+		Repeats  int      `json:"repeats"`
+	}
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if len(req.Sizes) == 0 || len(req.Sizes) > maxSizes {
@@ -260,9 +261,10 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "skenario tidak dikenal: "+req.Scenario)
 		return
 	}
-	sizes := UniqueSortedInts(req.Sizes)
 
+	sizes := UniqueSortedInts(req.Sizes)
 	base := currentBase()
+
 	benchMu.Lock()
 	results, err := RunBenchmark(sizes, req.Algos, scenarios, base, req.Repeats, 42)
 	benchMu.Unlock()
@@ -277,16 +279,12 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type searchReq struct {
-	N      int      `json:"n"`
-	Target *float64 `json:"target"`
-}
-
-// POST /api/search
 func handleSearch(w http.ResponseWriter, r *http.Request) {
-	var req searchReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "JSON tidak valid")
+	var req struct {
+		N      int      `json:"n"`
+		Target *float64 `json:"target"`
+	}
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if req.N < 1 || req.N > maxSize {
@@ -298,34 +296,25 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	if req.Target != nil {
 		target = *req.Target
 	}
-	it := BinarySearchIterative(data, target)
-	rec := BinarySearchRecursive(data, target)
 	writeJSON(w, 200, map[string]any{
-		"min": data[0], "max": data[len(data)-1],
-		"target": target, "iterative": it, "recursive": rec, "found": it != -1,
+		"min": data[0], "max": data[len(data)-1], "target": target,
+		"iterative": BinarySearchIterative(data, target),
+		"recursive": BinarySearchRecursive(data, target),
+		"found":     BinarySearchIterative(data, target) != -1,
 	})
-}
-
-func post(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			writeErr(w, http.StatusMethodNotAllowed, "gunakan POST")
-			return
-		}
-		h(w, r)
-	}
 }
 
 func main() {
 	addr := flag.String("addr", "localhost:8080", "alamat server")
 	flag.Parse()
 
+	subFS, err := fs.Sub(webFS, "web")
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handleIndex)
-	mux.HandleFunc("/chart.umd.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-		w.Write(chartJS)
-	})
+	mux.Handle("/", http.FileServer(http.FS(subFS)))
 	mux.HandleFunc("/api/upload", post(handleUpload))
 	mux.HandleFunc("/api/benchmark", post(handleBenchmark))
 	mux.HandleFunc("/api/search", post(handleSearch))

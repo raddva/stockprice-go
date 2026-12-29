@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Binary Search Saham</title>
+    <script src="/chart.umd.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+  <header>
+    <h1>📈 Binary Search Iteratif vs Rekursif</h1>
+    <p>Pencarian cepat pada data harga penutupan (close price) saham yang sudah diurutkan. Backend: Go.</p>
+  </header>
+
+    <div class="layout">
+      <aside class="card">
+        <label for="file">Dataset CSV</label>
+        <input type="file" id="file" accept=".csv">
+        <div class="hint" id="dsInfo">Tanpa CSV, aplikasi memakai data sintetis.</div>
+
+        <label>Algoritma</label>
+        <label class="check"><input type="checkbox" class="algo" value="iterative" checked> Iteratif</label>
+        <label class="check"><input type="checkbox" class="algo" value="recursive" checked> Rekursif</label>
+
+        <label for="sizes">Ukuran input (pisahkan koma)</label>
+        <input type="text" id="sizes" value="1, 10, 20, 50, 100, 500, 1000, 2000, 5000, 10000">
+
+        <label for="scenario">Skenario</label>
+        <select id="scenario">
+          <option value="all">Semua (terbaik, rata-rata, terburuk)</option>
+          <option value="best">Terbaik saja</option>
+          <option value="average">Rata-rata saja</option>
+          <option value="worst">Terburuk saja</option>
+        </select>
+
+        <label for="repeats">Pengulangan per ukuran</label>
+        <input type="number" id="repeats" value="2000" min="1" max="200000" step="500">
+        <div class="hint">Makin besar makin stabil, tapi makin lama.</div>
+
+        <label class="check"><input type="checkbox" id="logx"> Skala logaritmik sumbu X</label>
+
+        <button class="primary" id="run">Jalankan Benchmark</button>
+      </aside>
+
+      <main>
+        <div class="tabs">
+          <button class="tab active" data-tab="bench">Benchmark</button>
+          <button class="tab" data-tab="search">Cari Harga</button>
+          <button class="tab" data-tab="lookup">Cari di Data CSV</button>
+          <button class="tab" data-tab="info">Analisis Kompleksitas</button>
+        </div>
+        <div id="msg"></div>
+
+        <section class="card" id="tab-bench">
+          <div id="empty" class="hint">Atur parameter di sidebar lalu klik <b>Jalankan Benchmark</b>.</div>
+          <div id="result" class="hidden">
+            <div id="note"></div>
+            <div id="sections"></div>
+            <p><button class="tab" id="csvBtn">Unduh hasil (CSV)</button></p>
+          </div>
+        </section>
+
+        <section class="card hidden" id="tab-search">
+          <h3 style="margin-top:0">Cari harga penutupan tertentu</h3>
+          <div class="row">
+            <div style="flex:1;min-width:160px"><label for="nDemo">Jumlah data</label>
+              <input type="number" id="nDemo" value="1000" min="1"></div>
+            <div style="flex:1;min-width:160px"><label for="target">Harga yang dicari (kosong = nilai tengah)</label>
+              <input type="number" id="target" step="any"></div>
+          </div>
+          <button class="primary" id="searchBtn" style="width:auto">Cari</button>
+          <div id="searchOut" style="margin-top:16px"></div>
+        </section>
+
+        <section class="card hidden" id="tab-lookup">
+          <h3 style="margin-top:0">Cari di data CSV asli (tanggal atau harga penutupan)</h3>
+          <p class="hint">Memakai <b>seluruh baris</b> CSV yang diunggah (tanpa sampling). Data diurutkan dulu dengan merge sort
+          buatan sendiri, lalu dicari dengan Binary Search iteratif dan rekursif.</p>
+          <div class="row">
+            <div style="flex:1;min-width:180px"><label for="lkBy">Cari berdasarkan</label>
+              <select id="lkBy"><option value="date">Tanggal (data urut menurut tanggal)</option>
+              <option value="price">Harga penutupan (data urut menurut harga)</option></select></div>
+            <div style="flex:1;min-width:180px"><label for="lkVal" id="lkLabel">Tanggal (YYYY-MM-DD)</label>
+              <input type="text" id="lkVal" placeholder="2019-05-14"></div>
+          </div>
+          <button class="primary" id="lkBtn" style="width:auto">Cari</button>
+          <div id="lkOut" style="margin-top:16px"></div>
+        </section>
+
+        <section class="card analysis hidden" id="tab-info">
+          <h3 style="margin-top:0">Binary Search</h3>
+          <table>
+            <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
+            <tr><td>Waktu terbaik</td><td>O(1)</td><td>O(1)</td></tr>
+            <tr><td>Waktu rata-rata / terburuk</td><td>O(log n)</td><td>O(log n)</td></tr>
+            <tr><td>Langkah terburuk</td><td>⌊log₂ n⌋ + 1</td><td>⌊log₂ n⌋ + 1</td></tr>
+            <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(log n)</b> (call stack)</td></tr>
+          </table>
+          <h3>Faktorial dan kombinasi (analisis T(n) dengan sigma dan rekurensi)</h3>
+          <table>
+            <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
+            <tr><td>Faktorial m!</td><td>T(m) = Σ c = <b>m·c</b></td><td>T(m) = T(m−1) + c = <b>m·c</b></td></tr>
+            <tr><td>Kombinasi C(n,r) = n!/(r!(n−r)!)</td><td colspan="2" style="text-align:center">T(n,r) = cn + cr + c(n−r) = <b>2cn</b> (tidak bergantung r)</td></tr>
+            <tr><td>Terbaik = terburuk = rata-rata</td><td colspan="2" style="text-align:center">Θ(m): langkah hanya bergantung pada ukuran input, bukan isinya</td></tr>
+            <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(m)</b> (m frame)</td></tr>
+          </table>
+          <div class="row">
+            <div style="flex:1;min-width:120px"><label for="kN">n (0–20)</label><input type="number" id="kN" value="5" min="0" max="20"></div>
+            <div style="flex:1;min-width:120px"><label for="kR">r (0 ≤ r ≤ n)</label><input type="number" id="kR" value="2" min="0" max="20"></div>
+          </div>
+          <button class="primary" id="kBtn" style="width:auto">Hitung dan hitung operasinya</button>
+          <div id="kOut" style="margin-top:12px"></div>
+          <p>Kedua algoritma berkelas <b>O(log n)</b>. Perbedaan praktis ada pada konstanta: versi rekursif
+          punya overhead pemanggilan fungsi sehingga cenderung sedikit lebih lambat dan memakai memori stack.</p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
