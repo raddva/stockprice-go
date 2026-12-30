@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 let lastData = null, lastAlgos = [], charts = [];
 
 const SRC = { asli: "asli (sampel CSV)", diperluas: "diperluas ±1%", sintetis: "sintetis" };
-const SCN = { best: "Terbaik", average: "Rata-rata", worst: "Terburuk" };
+const SCN = { best: "Best", average: "Average", worst: "Worst" };
 const SCN_DESC = {
   best: "Target tepat di elemen tengah, ditemukan pada langkah ke-1 → O(1).",
   average: "Target dipilih acak dari data yang ada → O(log n).",

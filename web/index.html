@@ -10,7 +10,7 @@
   </head>
   <body>
   <header>
-    <h1>📈 Binary Search Iteratif vs Rekursif</h1>
+    <h1>Binary Search Iteratif vs Rekursif</h1>
     <p>Pencarian cepat pada data harga penutupan (close price) saham yang sudah diurutkan. Backend: Go.</p>
   </header>
 
@@ -18,7 +18,7 @@
       <aside class="card">
         <label for="file">Dataset CSV</label>
         <input type="file" id="file" accept=".csv">
-        <div class="hint" id="dsInfo">Tanpa CSV, aplikasi memakai data sintetis.</div>
+        <div class="hint" id="dsInfo">Jika Tanpa CSV, aplikasi memakai data sintetis.</div>
 
         <label>Algoritma</label>
         <label class="check"><input type="checkbox" class="algo" value="iterative" checked> Iteratif</label>
@@ -29,10 +29,10 @@
 
         <label for="scenario">Skenario</label>
         <select id="scenario">
-          <option value="all">Semua (terbaik, rata-rata, terburuk)</option>
-          <option value="best">Terbaik saja</option>
-          <option value="average">Rata-rata saja</option>
-          <option value="worst">Terburuk saja</option>
+          <option value="all">All (Best, Average, Worst)</option>
+          <option value="best">Best</option>
+          <option value="average">Average</option>
+          <option value="worst">Worst</option>
         </select>
 
         <label for="repeats">Pengulangan per ukuran</label>
@@ -41,7 +41,7 @@
 
         <label class="check"><input type="checkbox" id="logx"> Skala logaritmik sumbu X</label>
 
-        <button class="primary" id="run">Jalankan Benchmark</button>
+        <button class="primary" id="run">Run Benchmark</button>
       </aside>
 
       <main>
@@ -54,11 +54,11 @@
         <div id="msg"></div>
 
         <section class="card" id="tab-bench">
-          <div id="empty" class="hint">Atur parameter di sidebar lalu klik <b>Jalankan Benchmark</b>.</div>
+          <div id="empty" class="hint">Atur parameter di sidebar lalu klik <b>Run Benchmark</b>.</div>
           <div id="result" class="hidden">
             <div id="note"></div>
             <div id="sections"></div>
-            <p><button class="tab" id="csvBtn">Unduh hasil (CSV)</button></p>
+            <p><button class="tab" id="csvBtn">Download hasil (CSV)</button></p>
           </div>
         </section>
 
@@ -76,8 +76,7 @@
 
         <section class="card hidden" id="tab-lookup">
           <h3 style="margin-top:0">Cari di data CSV asli (tanggal atau harga penutupan)</h3>
-          <p class="hint">Memakai <b>seluruh baris</b> CSV yang diunggah (tanpa sampling). Data diurutkan dulu dengan merge sort
-          buatan sendiri, lalu dicari dengan Binary Search iteratif dan rekursif.</p>
+          <p class="hint">Memakai <b>seluruh baris</b> CSV yang diunggah (tanpa sampling). Data diurutkan dulu dengan merge sort, lalu dicari dengan Binary Search iteratif dan rekursif.</p>
           <div class="row">
             <div style="flex:1;min-width:180px"><label for="lkBy">Cari berdasarkan</label>
               <select id="lkBy"><option value="date">Tanggal (data urut menurut tanggal)</option>
@@ -93,9 +92,9 @@
           <h3 style="margin-top:0">Binary Search</h3>
           <table>
             <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
-            <tr><td>Waktu terbaik</td><td>O(1)</td><td>O(1)</td></tr>
-            <tr><td>Waktu rata-rata / terburuk</td><td>O(log n)</td><td>O(log n)</td></tr>
-            <tr><td>Langkah terburuk</td><td>⌊log₂ n⌋ + 1</td><td>⌊log₂ n⌋ + 1</td></tr>
+            <tr><td>Waktu Best</td><td>O(1)</td><td>O(1)</td></tr>
+            <tr><td>Waktu Average / Worst</td><td>O(log n)</td><td>O(log n)</td></tr>
+            <tr><td>Langkah Worst</td><td>⌊log₂ n⌋ + 1</td><td>⌊log₂ n⌋ + 1</td></tr>
             <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(log n)</b> (call stack)</td></tr>
           </table>
           <h3>Faktorial dan kombinasi (analisis T(n) dengan sigma dan rekurensi)</h3>
@@ -103,7 +102,7 @@
             <tr><th></th><th>Iteratif</th><th>Rekursif</th></tr>
             <tr><td>Faktorial m!</td><td>T(m) = Σ c = <b>m·c</b></td><td>T(m) = T(m−1) + c = <b>m·c</b></td></tr>
             <tr><td>Kombinasi C(n,r) = n!/(r!(n−r)!)</td><td colspan="2" style="text-align:center">T(n,r) = cn + cr + c(n−r) = <b>2cn</b> (tidak bergantung r)</td></tr>
-            <tr><td>Terbaik = terburuk = rata-rata</td><td colspan="2" style="text-align:center">Θ(m): langkah hanya bergantung pada ukuran input, bukan isinya</td></tr>
+            <tr><td>Best = Worst = Average</td><td colspan="2" style="text-align:center">Θ(m): langkah hanya bergantung pada ukuran input, bukan isinya</td></tr>
             <tr><td>Ruang</td><td><b>O(1)</b></td><td><b>O(m)</b> (m frame)</td></tr>
           </table>
           <div class="row">

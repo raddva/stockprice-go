@@ -48,7 +48,7 @@ func pickTargets(data []float64, scenario string, rng *rand.Rand) []float64 {
 }
 
 const (
-	minWindow = 2 * time.Millisecond
+	minWindow = 20 * time.Millisecond
 	maxReps   = 1 << 26
 )
 
